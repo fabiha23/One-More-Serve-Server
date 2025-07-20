@@ -36,6 +36,16 @@ async function run() {
       res.send(result);
     });
 
+    app.get('/users',async(req,res)=>{
+        const {email} = req.query;
+        const filter={};
+        if(email){
+            filter.email=email
+        }
+        const result =await usersCollection.find(filter).toArray()
+        res.send(result)
+    })
+
     app.get("/users/role/:email", async (req, res) => {
       const email = req.params.email;
       const result = await usersCollection.findOne({ email });
