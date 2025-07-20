@@ -21,7 +21,9 @@ async function run() {
   try {
     const db = client.db("oneMoreServe"); // database name
     const usersCollection = db.collection("users");
+    const donationCollection = db.collection("donations");
 
+    //users
     app.post("/users", async (req, res) => {
       const email = req.body.email;
       const userExists = await usersCollection.findOne({ email });
@@ -52,6 +54,13 @@ async function run() {
       if (!result) return res.status(404).send({ message: "User Not Found." });
       res.send({ role: result?.role });
     });
+
+    //donations
+    app.post('/donations',async(req,res)=>{
+        const donation=req.body;
+        const result = await donationCollection.insertOne(donation);
+        res.send(result)
+    })
 
     await client.db("admin").command({ ping: 1 });
     console.log(
