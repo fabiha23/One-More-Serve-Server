@@ -61,6 +61,11 @@ async function run() {
         const result = await donationCollection.insertOne(donation);
         res.send(result)
     })
+    app.get('/donations',async(req,res)=>{
+        const result = await donationCollection.find().toArray();
+        res.send(result)
+    })
+
 
     await client.db("admin").command({ ping: 1 });
     console.log(
