@@ -38,15 +38,15 @@ async function run() {
       res.send(result);
     });
 
-    app.get('/users',async(req,res)=>{
-        const {email} = req.query;
-        const filter={};
-        if(email){
-            filter.email=email
-        }
-        const result =await usersCollection.find(filter).toArray()
-        res.send(result)
-    })
+    app.get("/users", async (req, res) => {
+      const { email } = req.query;
+      const filter = {};
+      if (email) {
+        filter.email = email;
+      }
+      const result = await usersCollection.find(filter).toArray();
+      res.send(result);
+    });
 
     app.get("/users/role/:email", async (req, res) => {
       const email = req.params.email;
@@ -56,16 +56,26 @@ async function run() {
     });
 
     //donations
-    app.post('/donations',async(req,res)=>{
-        const donation=req.body;
-        const result = await donationCollection.insertOne(donation);
-        res.send(result)
-    })
-    app.get('/donations',async(req,res)=>{
-        const result = await donationCollection.find().toArray();
-        res.send(result)
-    })
+    app.post("/donations", async (req, res) => {
+      const donation = req.body;
+      const result = await donationCollection.insertOne(donation);
+      res.send(result);
+    });
+    app.get("/donations", async (req, res) => {
+        const {restaurantEmail}=req.query;
+        const filter={};
+        if(restaurantEmail){
+            filter.restaurantEmail=restaurantEmail
+        }
+      const result = await donationCollection.find(filter).toArray();
+      res.send(result);
+    });
+    app.delete("/donations/:id", async (req, res) => {
+      const id = req.params.id;
+      const query = { _id: new ObjectId(id) };
 
+      const result = await donationCollection.deleteOne(query);
+    });
 
     await client.db("admin").command({ ping: 1 });
     console.log(
