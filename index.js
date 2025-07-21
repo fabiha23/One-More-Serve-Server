@@ -76,6 +76,17 @@ async function run() {
 
       const result = await donationCollection.deleteOne(query);
     });
+    app.put('/donations/:id', async (req, res) => {
+      const { id } = req.params
+      const updatedDonation = req.body;
+
+      const filter = { _id: new ObjectId(id) }
+      const updatedDoc = {
+        $set: updatedDonation
+      }
+      const result = await donationCollection.updateOne(filter, updatedDoc)
+      res.send(result)
+    })
 
     await client.db("admin").command({ ping: 1 });
     console.log(
