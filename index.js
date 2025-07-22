@@ -116,14 +116,24 @@ async function run() {
       res.send(result);
     });
     app.get("/donations", async (req, res) => {
-      const { restaurantEmail } = req.query;
-      const filter = {};
-      if (restaurantEmail) {
-        filter.restaurantEmail = restaurantEmail;
-      }
-      const result = await donationCollection.find(filter).toArray();
-      res.send(result);
-    });
+  const { restaurantEmail, status } = req.query;
+  const filter = {};
+
+  if (restaurantEmail) {
+    filter.restaurantEmail = restaurantEmail;
+  }
+  if (status) {
+    filter.status = status;
+  }
+
+  try {
+    const result = await donationCollection.find(filter).toArray();
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: "Error fetching donations" });
+  }
+});
+
     app.delete("/donations/:id", async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
@@ -168,6 +178,26 @@ async function run() {
         res.status(500).json({ message: "Internal server error" });
       }
     });
+    app.patch('/donations/feature/:id', async (req, res) => {
+  const donationId = req.params.id;
+  const { featured } = req.body;
+
+  try {
+    const result = await donationCollection.updateOne(
+      { _id: new ObjectId(donationId) },
+      { $set: { featured } }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({ message: 'Donation not found' });
+    }
+
+    res.send({ message: 'Donation featured successfully' });
+  } catch (error) {
+    res.status(500).send({ message: 'Error featuring donation' });
+  }
+});
+
 
     //role reuqest
     app.post("/roleRequests", async (req, res) => {
