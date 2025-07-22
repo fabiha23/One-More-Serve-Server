@@ -57,6 +57,50 @@ async function run() {
       if (!result) return res.status(404).send({ message: "User Not Found." });
       res.send({ role: result?.role });
     });
+    // Change User Role - PATCH /users/role/:id
+    app.patch("/users/role/:id", async (req, res) => {
+      const userId = req.params.id;
+      const { role } = req.body;
+
+      const allowedRoles = ["Admin", "Restaurant", "Charity"];
+
+      if (!allowedRoles.includes(role)) {
+        return res.status(400).send({ message: "Invalid role" });
+      }
+
+      try {
+        const filter = { _id: new ObjectId(userId) };
+        const updateDoc = { $set: { role } };
+
+        const result = await usersCollection.updateOne(filter, updateDoc);
+
+        if (result.matchedCount === 0) {
+          return res.status(404).send({ message: "User not found" });
+        }
+
+        res.send({ message: "Role updated successfully" });
+      } catch (error) {
+        console.error("Error updating role:", error);
+        res.status(500).send({ message: "Error updating role" });
+      }
+    });
+    app.delete("/users/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const query = { _id: new ObjectId(id) };
+
+        const result = await usersCollection.deleteOne(query);
+
+        if (result.deletedCount === 1) {
+          res.send({ message: "User deleted successfully" });
+        } else {
+          res.status(404).send({ message: "User not found" });
+        }
+      } catch (error) {
+        console.error("Error deleting user:", error);
+        res.status(500).send({ message: "Failed to delete user" });
+      }
+    });
 
     //donations
     app.post("/donations", async (req, res) => {
@@ -93,7 +137,6 @@ async function run() {
     });
 
     //role reuqest
-    // POST /api/roleRequests
     app.post("/roleRequests", async (req, res) => {
       try {
         const roleRequest = req.body;
