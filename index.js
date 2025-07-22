@@ -22,6 +22,8 @@ async function run() {
     const db = client.db("oneMoreServe"); // database name
     const usersCollection = db.collection("users");
     const donationCollection = db.collection("donations");
+    const roleRequestCollection = db.collection("roleRequest");
+    const paymentCollection = db.collection("payment");
 
     //users
     app.post("/users", async (req, res) => {
@@ -62,11 +64,11 @@ async function run() {
       res.send(result);
     });
     app.get("/donations", async (req, res) => {
-        const {restaurantEmail}=req.query;
-        const filter={};
-        if(restaurantEmail){
-            filter.restaurantEmail=restaurantEmail
-        }
+      const { restaurantEmail } = req.query;
+      const filter = {};
+      if (restaurantEmail) {
+        filter.restaurantEmail = restaurantEmail;
+      }
       const result = await donationCollection.find(filter).toArray();
       res.send(result);
     });
@@ -75,18 +77,46 @@ async function run() {
       const query = { _id: new ObjectId(id) };
 
       const result = await donationCollection.deleteOne(query);
+      res.send(result);
     });
-    app.put('/donations/:id', async (req, res) => {
-      const { id } = req.params
+    app.put("/donations/:id", async (req, res) => {
+      const { id } = req.params;
       const updatedDonation = req.body;
 
-      const filter = { _id: new ObjectId(id) }
+      const filter = { _id: new ObjectId(id) };
       const updatedDoc = {
-        $set: updatedDonation
+        $set: updatedDonation,
+      };
+      const result = await donationCollection.updateOne(filter, updatedDoc);
+      res.send(result);
+    });
+
+    //role reuqest
+    // POST /api/roleRequests
+    app.post("/roleRequests", async (req, res) => {
+      try {
+        const roleRequest = req.body;
+        roleRequest.status = "Pending";
+        roleRequest.createdAt = new Date();
+
+        const result = await roleRequestCollection.insertOne(roleRequest);
+        res.status(201).send({ insertedId: result.insertedId });
+      } catch (error) {
+        res.status(500).send({ message: "Failed to create role request" });
       }
-      const result = await donationCollection.updateOne(filter, updatedDoc)
-      res.send(result)
-    })
+    });
+    app.get("/roleRequests", async (req, res) => {
+      try {
+        const email = req.query.email;
+        if (!email)
+          return res.status(400).send({ message: "Email is required" });
+
+        const request = await roleRequestCollection.findOne({ email });
+        res.send(request || null);
+      } catch (error) {
+        res.status(500).send({ message: "Failed to fetch role request" });
+      }
+    });
 
     await client.db("admin").command({ ping: 1 });
     console.log(
