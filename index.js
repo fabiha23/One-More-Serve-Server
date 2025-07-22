@@ -142,6 +142,32 @@ async function run() {
       const result = await donationCollection.updateOne(filter, updatedDoc);
       res.send(result);
     });
+    app.patch("/donations/status/:id", async (req, res) => {
+      const donationId = req.params.id;
+      const { status } = req.body;
+
+      // Allowed statuses
+      const allowedStatuses = ["Verified", "Rejected"];
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+
+      try {
+        const filter = { _id: new ObjectId(donationId) };
+        const updateDoc = { $set: { status } };
+
+        const result = await donationCollection.updateOne(filter, updateDoc);
+
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "Donation not found" });
+        }
+
+        res.json({ message: `Donation status updated to ${status}` });
+      } catch (error) {
+        console.error("Error updating donation status:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
 
     //role reuqest
     app.post("/roleRequests", async (req, res) => {
