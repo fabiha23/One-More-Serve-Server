@@ -2,6 +2,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const app = express();
+const stripe = require("stripe")(process.env.STRIPE_SK_KEY);
 // const jwt = require('jsonwebtoken');
 const port = process.env.PORT || 3000;
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
@@ -115,6 +116,55 @@ async function run() {
         res.send(request || null);
       } catch (error) {
         res.status(500).send({ message: "Failed to fetch role request" });
+      }
+    });
+
+    //payment
+    app.post("/create-payment-intent", async (req, res) => {
+      const { amount, roleRequestId } = req.body;
+
+      if (!amount) {
+        return res.status(400).send({ message: "Amount is required" });
+      }
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount, // in cents
+          currency: "usd",
+          metadata: { roleRequestId: roleRequestId || "none" },
+        });
+
+        res.send({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        console.error("Error creating payment intent:", error);
+        res.status(500).send({ message: "Failed to create payment intent" });
+      }
+    });
+    app.post("/payments", async (req, res) => {
+      try {
+        const payment = req.body;
+        payment.createdAt = new Date();
+
+        const result = await paymentCollection.insertOne(payment);
+        res.status(201).send({ insertedId: result.insertedId });
+      } catch (error) {
+        console.error("Error saving payment:", error);
+        res.status(500).send({ message: "Failed to save payment" });
+      }
+    });
+    app.get("/payments", async (req, res) => {
+      try {
+        const { email, roleRequestId } = req.query;
+        const filter = {};
+
+        if (email) filter.email = email;
+        if (roleRequestId) filter.roleRequestId = roleRequestId;
+
+        const payments = await paymentCollection.find(filter).toArray();
+        res.send(payments);
+      } catch (error) {
+        console.error("Error fetching payments:", error);
+        res.status(500).send({ message: "Failed to fetch payments" });
       }
     });
 
