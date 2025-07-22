@@ -58,18 +58,24 @@ async function run() {
       res.send({ role: result?.role });
     });
     // Change User Role - PATCH /users/role/:id
-    app.patch("/users/role/:id", async (req, res) => {
-      const userId = req.params.id;
+    app.patch("/users/role", async (req, res) => {
+      const email = req.query.email;
       const { role } = req.body;
 
       const allowedRoles = ["Admin", "Restaurant", "Charity"];
+
+      if (!email) {
+        return res
+          .status(400)
+          .send({ message: "Email query parameter is required" });
+      }
 
       if (!allowedRoles.includes(role)) {
         return res.status(400).send({ message: "Invalid role" });
       }
 
       try {
-        const filter = { _id: new ObjectId(userId) };
+        const filter = { email };
         const updateDoc = { $set: { role } };
 
         const result = await usersCollection.updateOne(filter, updateDoc);
@@ -84,6 +90,7 @@ async function run() {
         res.status(500).send({ message: "Error updating role" });
       }
     });
+
     app.delete("/users/:id", async (req, res) => {
       try {
         const id = req.params.id;
@@ -150,15 +157,36 @@ async function run() {
       }
     });
     app.get("/roleRequests", async (req, res) => {
-      try {
-        const email = req.query.email;
-        if (!email)
-          return res.status(400).send({ message: "Email is required" });
+      const { email } = req.query;
+      const filter = {};
+      if (email) {
+        filter.email = email;
+      }
+      const result = await roleRequestCollection.find(filter).toArray();
+      res.send(result);
+    });
+    app.patch("/roleRequests/:id", async (req, res) => {
+      const { id } = req.params;
+      const { status } = req.body;
 
-        const request = await roleRequestCollection.findOne({ email });
-        res.send(request || null);
+      const allowedStatuses = ["Pending", "Approved", "Rejected"];
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).send({ message: "Invalid status value" });
+      }
+
+      try {
+        const filter = { _id: new ObjectId(id) };
+        const updateDoc = { $set: { status } };
+        const result = await roleRequestCollection.updateOne(filter, updateDoc);
+
+        if (result.matchedCount === 0) {
+          return res.status(404).send({ message: "Role request not found" });
+        }
+
+        res.send({ message: "Role request updated successfully" });
       } catch (error) {
-        res.status(500).send({ message: "Failed to fetch role request" });
+        console.error("Error updating role request:", error);
+        res.status(500).send({ message: "Failed to update role request" });
       }
     });
 
