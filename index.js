@@ -27,6 +27,7 @@ async function run() {
     const paymentCollection = db.collection("payment");
     const donationRequestCollection = db.collection("donationRequest");
     const favoriteCollection = db.collection("favorites");
+    const reviewsCollection = db.collection("reviews");
 
     //users
     app.post("/users", async (req, res) => {
@@ -331,11 +332,12 @@ async function run() {
     });
     app.get("/favorites", async (req, res) => {
       const email = req.query.email;
-      if (!email) return res.status(400).send({ message: "Email is required" });
+      const filter={}
+      if (email){
+        filter.userEmail=email
+      };
 
-      const result = await favoriteCollection
-        .find({ userEmail: email })
-        .toArray();
+      const result = await favoriteCollection.find(filter).toArray();
       res.send(result);
     });
     app.delete("/favorites/:id", async (req, res) => {
@@ -356,8 +358,45 @@ async function run() {
     res.status(500).send({ message: "Error deleting favorite", error });
   }
 });
+//reviews
+app.post("/reviews", async (req, res) => {
+  const review = req.body;
+  review.createdAt = new Date(); // Optional timestamp
+
+  try {
+    const result = await reviewsCollection.insertOne(review);
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ message: "Failed to add review", error });
+  }
+});
+
+app.get("/reviews", async (req, res) => {
+  const { email } = req.query;
+  const filter={}
+
+  if (email){
+    filter.reviewrEmail=email
+  };
+
+  const result = await reviewsCollection.find(filter).toArray();
+  res.send(result);
+});
+// Express.js example route handler:
+
+app.get('/reviews/:donationId', async (req, res) => {
+  const { donationId } = req.params;
+  try {
+    // Assuming you have a Review model with donationId field
+    const reviews = await reviewsCollection.find({ donationId }).sort({ createdAt: -1 }).toArray();
+    res.json(reviews);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to fetch reviews' });
+  }
+});
 
 
+//ping
     await client.db("admin").command({ ping: 1 });
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
