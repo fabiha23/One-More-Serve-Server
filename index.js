@@ -332,89 +332,118 @@ async function run() {
     });
     app.get("/favorites", async (req, res) => {
       const email = req.query.email;
-      const filter={}
-      if (email){
-        filter.userEmail=email
-      };
+      const filter = {};
+      if (email) {
+        filter.userEmail = email;
+      }
 
       const result = await favoriteCollection.find(filter).toArray();
       res.send(result);
     });
     app.delete("/favorites/:id", async (req, res) => {
-  const { id } = req.params;  // Get favorite document id from URL params
+      const { id } = req.params; // Get favorite document id from URL params
 
-  if (!id) {
-    return res.status(400).send({ message: "Favorite ID is required" });
-  }
+      if (!id) {
+        return res.status(400).send({ message: "Favorite ID is required" });
+      }
 
-  try {
-    const result = await favoriteCollection.deleteOne({ _id: new ObjectId(id) });
-    if (result.deletedCount === 1) {
-      res.send({ message: "Favorite removed successfully" });
-    } else {
-      res.status(404).send({ message: "Favorite not found" });
-    }
-  } catch (error) {
-    res.status(500).send({ message: "Error deleting favorite", error });
-  }
-});
-//reviews
-app.post("/reviews", async (req, res) => {
-  const review = req.body;
-  review.createdAt = new Date(); // Optional timestamp
+      try {
+        const result = await favoriteCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+        if (result.deletedCount === 1) {
+          res.send({ message: "Favorite removed successfully" });
+        } else {
+          res.status(404).send({ message: "Favorite not found" });
+        }
+      } catch (error) {
+        res.status(500).send({ message: "Error deleting favorite", error });
+      }
+    });
+    //reviews
+    app.post("/reviews", async (req, res) => {
+      const review = req.body;
+      review.createdAt = new Date(); // Optional timestamp
 
-  try {
-    const result = await reviewsCollection.insertOne(review);
-    res.send(result);
-  } catch (error) {
-    res.status(500).send({ message: "Failed to add review", error });
-  }
-});
+      try {
+        const result = await reviewsCollection.insertOne(review);
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Failed to add review", error });
+      }
+    });
 
-app.get("/reviews", async (req, res) => {
-  const { email } = req.query;
-  const filter={}
+    app.get("/reviews", async (req, res) => {
+      const { email } = req.query;
+      const filter = {};
 
-  if (email){
-    filter.reviewrEmail=email
-  };
+      if (email) {
+        filter.reviewrEmail = email;
+      }
 
-  const result = await reviewsCollection.find(filter).toArray();
-  res.send(result);
-});
-// Express.js example route handler:
+      const result = await reviewsCollection.find(filter).toArray();
+      res.send(result);
+    });
+    // Express.js example route handler:
 
-app.get('/reviews/:donationId', async (req, res) => {
-  const { donationId } = req.params;
-  try {
-    // Assuming you have a Review model with donationId field
-    const reviews = await reviewsCollection.find({ donationId }).sort({ createdAt: -1 }).toArray();
-    res.json(reviews);
-  } catch (err) {
-    res.status(500).json({ message: 'Failed to fetch reviews' });
-  }
-});
-//donation rqst
-// POST /donation-requests
-app.post("/donation-requests", async (req, res) => {
-  try {
-    const donationRequest = req.body;
+    app.get("/reviews/:donationId", async (req, res) => {
+      const { donationId } = req.params;
+      try {
+        // Assuming you have a Review model with donationId field
+        const reviews = await reviewsCollection
+          .find({ donationId })
+          .sort({ createdAt: -1 })
+          .toArray();
+        res.json(reviews);
+      } catch (err) {
+        res.status(500).json({ message: "Failed to fetch reviews" });
+      }
+    });
+    //donation rqst
+    // POST /donation-requests
+    app.post("/donationRequests", async (req, res) => {
+      try {
+        const donationRequest = req.body;
 
-    // Add default status
-    donationRequest.status = "Pending";
-    donationRequest.createdAt = new Date();
+        // Add default status
+        donationRequest.status = "Pending";
+        donationRequest.createdAt = new Date();
 
-    const result = await donationRequestCollection.insertOne(donationRequest);
-    res.status(201).send(result);
-  } catch (error) {
-    console.error("Error creating donation request:", error);
-    res.status(500).send({ message: "Failed to create donation request" });
-  }
-});
+        const result = await donationRequestCollection.insertOne(
+          donationRequest
+        );
+        res.status(201).send(result);
+      } catch (error) {
+        console.error("Error creating donation request:", error);
+        res.status(500).send({ message: "Failed to create donation request" });
+      }
+    });
+    app.get("/donationRequests", async (req, res) => {
+      const { donationId, charityEmail } = req.query;
+      const filter = {};
 
+      if (donationId) filter.donationId = donationId;
+      if (charityEmail) filter.charityEmail = charityEmail;
 
+      const donationRequests = await donationRequestCollection
+        .find(filter)
+        .sort({ createdAt: -1 })
+        .toArray();
+      res.send(donationRequests);
+    });
+    app.patch("/donationRequests/:id", async (req, res) => {
+      const id = req.params.id;
+      const { status } = req.body;
 
-//ping
+      const result = await donationRequestCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { status } }
+      );
+
+      res.send(result);
+    });
+
+    //ping
     await client.db("admin").command({ ping: 1 });
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
