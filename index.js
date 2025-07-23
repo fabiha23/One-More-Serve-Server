@@ -394,6 +394,24 @@ app.get('/reviews/:donationId', async (req, res) => {
     res.status(500).json({ message: 'Failed to fetch reviews' });
   }
 });
+//donation rqst
+// POST /donation-requests
+app.post("/donation-requests", async (req, res) => {
+  try {
+    const donationRequest = req.body;
+
+    // Add default status
+    donationRequest.status = "Pending";
+    donationRequest.createdAt = new Date();
+
+    const result = await donationRequestCollection.insertOne(donationRequest);
+    res.status(201).send(result);
+  } catch (error) {
+    console.error("Error creating donation request:", error);
+    res.status(500).send({ message: "Failed to create donation request" });
+  }
+});
+
 
 
 //ping
