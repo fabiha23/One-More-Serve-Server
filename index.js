@@ -25,6 +25,8 @@ async function run() {
     const donationCollection = db.collection("donations");
     const roleRequestCollection = db.collection("roleRequest");
     const paymentCollection = db.collection("payment");
+    const donationRequestCollection = db.collection("donationRequest");
+    const favoriteCollection = db.collection("favorites");
 
     //users
     app.post("/users", async (req, res) => {
@@ -116,23 +118,23 @@ async function run() {
       res.send(result);
     });
     app.get("/donations", async (req, res) => {
-  const { restaurantEmail, status } = req.query;
-  const filter = {};
+      const { restaurantEmail, status } = req.query;
+      const filter = {};
 
-  if (restaurantEmail) {
-    filter.restaurantEmail = restaurantEmail;
-  }
-  if (status) {
-    filter.status = status;
-  }
+      if (restaurantEmail) {
+        filter.restaurantEmail = restaurantEmail;
+      }
+      if (status) {
+        filter.status = status;
+      }
 
-  try {
-    const result = await donationCollection.find(filter).toArray();
-    res.send(result);
-  } catch (error) {
-    res.status(500).send({ message: "Error fetching donations" });
-  }
-});
+      try {
+        const result = await donationCollection.find(filter).toArray();
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Error fetching donations" });
+      }
+    });
 
     app.delete("/donations/:id", async (req, res) => {
       const id = req.params.id;
@@ -141,6 +143,23 @@ async function run() {
       const result = await donationCollection.deleteOne(query);
       res.send(result);
     });
+    app.get("/donations/:id", async (req, res) => {
+      const { id } = req.params;
+      try {
+        const donation = await donationCollection.findOne({
+          _id: new ObjectId(id),
+        });
+        if (!donation) {
+          return res.status(404).send({ message: "Donation not found" });
+        }
+        res.send(donation);
+      } catch (error) {
+        res
+          .status(500)
+          .send({ message: "Failed to fetch donation", error: error.message });
+      }
+    });
+
     app.put("/donations/:id", async (req, res) => {
       const { id } = req.params;
       const updatedDonation = req.body;
@@ -178,26 +197,25 @@ async function run() {
         res.status(500).json({ message: "Internal server error" });
       }
     });
-    app.patch('/donations/feature/:id', async (req, res) => {
-  const donationId = req.params.id;
-  const { featured } = req.body;
+    app.patch("/donations/feature/:id", async (req, res) => {
+      const donationId = req.params.id;
+      const { featured } = req.body;
 
-  try {
-    const result = await donationCollection.updateOne(
-      { _id: new ObjectId(donationId) },
-      { $set: { featured } }
-    );
+      try {
+        const result = await donationCollection.updateOne(
+          { _id: new ObjectId(donationId) },
+          { $set: { featured } }
+        );
 
-    if (result.matchedCount === 0) {
-      return res.status(404).send({ message: 'Donation not found' });
-    }
+        if (result.matchedCount === 0) {
+          return res.status(404).send({ message: "Donation not found" });
+        }
 
-    res.send({ message: 'Donation featured successfully' });
-  } catch (error) {
-    res.status(500).send({ message: 'Error featuring donation' });
-  }
-});
-
+        res.send({ message: "Donation featured successfully" });
+      } catch (error) {
+        res.status(500).send({ message: "Error featuring donation" });
+      }
+    });
 
     //role reuqest
     app.post("/roleRequests", async (req, res) => {
@@ -294,6 +312,51 @@ async function run() {
         res.status(500).send({ message: "Failed to fetch payments" });
       }
     });
+    //favorites
+    app.post("/favorites", async (req, res) => {
+      const favoriteData = req.body;
+      const { userEmail, donationId } = favoriteData;
+
+      // Prevent duplicates
+      const existing = await favoriteCollection.findOne({
+        userEmail,
+        donationId,
+      });
+      if (existing) {
+        return res.status(409).send({ message: "Already in favorites" });
+      }
+
+      const result = await favoriteCollection.insertOne(favoriteData);
+      res.send(result);
+    });
+    app.get("/favorites", async (req, res) => {
+      const email = req.query.email;
+      if (!email) return res.status(400).send({ message: "Email is required" });
+
+      const result = await favoriteCollection
+        .find({ userEmail: email })
+        .toArray();
+      res.send(result);
+    });
+    app.delete("/favorites/:id", async (req, res) => {
+  const { id } = req.params;  // Get favorite document id from URL params
+
+  if (!id) {
+    return res.status(400).send({ message: "Favorite ID is required" });
+  }
+
+  try {
+    const result = await favoriteCollection.deleteOne({ _id: new ObjectId(id) });
+    if (result.deletedCount === 1) {
+      res.send({ message: "Favorite removed successfully" });
+    } else {
+      res.status(404).send({ message: "Favorite not found" });
+    }
+  } catch (error) {
+    res.status(500).send({ message: "Error deleting favorite", error });
+  }
+});
+
 
     await client.db("admin").command({ ping: 1 });
     console.log(
