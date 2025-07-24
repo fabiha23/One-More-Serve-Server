@@ -434,17 +434,50 @@ async function run() {
         .toArray();
       res.send(donationRequests);
     });
-    app.patch("/donationRequests/:id", async (req, res) => {
-      const id = req.params.id;
-      const { status } = req.body;
+   app.patch("/donationRequests/:id", async (req, res) => {
+  const id = req.params.id;
+  const { status } = req.body;
 
-      const result = await donationRequestCollection.updateOne(
-        { _id: new ObjectId(id) },
-        { $set: { status } }
+  try {
+    // Step 1: Find the request to get the donationId
+    const request = await donationRequestCollection.findOne({ _id: new ObjectId(id) });
+
+    if (!request) {
+      return res.status(404).send({ message: "Request not found" });
+    }
+
+    const donationId = request.donationId;
+
+    // Step 2: Update the selected request's status
+    const updateCurrent = await donationRequestCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status } }
+    );
+
+    // Step 3: If accepted, reject all other requests for the same donation
+    let updateOthers = { modifiedCount: 0 };
+    if (status === "Accepted") {
+      updateOthers = await donationRequestCollection.updateMany(
+        {
+          donationId: donationId,
+          _id: { $ne: new ObjectId(id) } // not the current request
+        },
+        {
+          $set: { status: "Rejected" }
+        }
       );
+    }
 
-      res.send(result);
+    res.send({
+      message: "Request updated",
+      updated: updateCurrent.modifiedCount,
+      rejectedOthers: updateOthers.modifiedCount
     });
+  } catch (error) {
+    console.error("Error updating request:", error);
+    res.status(500).send({ message: "Internal Server Error" });
+  }
+});
 
     //ping
     await client.db("admin").command({ ping: 1 });
