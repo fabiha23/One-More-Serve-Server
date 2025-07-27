@@ -2,13 +2,37 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const app = express();
+const jwt = require("jsonwebtoken");
 const stripe = require("stripe")(process.env.STRIPE_SK_KEY);
-// const jwt = require('jsonwebtoken');
+const cookieParser = require("cookie-parser");
 const port = process.env.PORT || 3000;
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
-app.use(cors());
+const corsOptions = {
+  origin: ["http://localhost:5173"],
+  credentials: true,
+  optionSuccessStatus: 200,
+};
+app.use(cors(corsOptions));
 app.use(express.json());
+app.use(cookieParser());
+
+const verifyToken = async (req, res, next) => {
+  const token = req.cookies?.token;
+  console.log("22", token);
+
+  if (!token) {
+    return res.status(401).send({ message: "unauthorized access" });
+  }
+  jwt.verify(token, process.env.JWT_ACCESS_SECRET, (err, decoded) => {
+    if (err) {
+      console.log(err);
+      return res.status(401).send({ message: "unauthorized access" });
+    }
+    req.user = decoded;
+    next();
+  });
+};
 
 const client = new MongoClient(process.env.MONGODB_URI, {
   serverApi: {
@@ -29,6 +53,85 @@ async function run() {
     const favoriteCollection = db.collection("favorites");
     const reviewsCollection = db.collection("reviews");
 
+    const verifyAdmin = async (req, res, next) => {
+      const email = req?.user?.email;
+      const user = await usersCollection.findOne({
+        email,
+      });
+      console.log(user?.role);
+      if (!user || user?.role !== "admin")
+        return res
+          .status(403)
+          .send({ message: "Admin only Actions!", role: user?.role });
+
+      next();
+    };
+    const verifyRestaurant = async (req, res, next) => {
+      const email = req?.user?.email;
+      const user = await usersCollection.findOne({
+        email,
+      });
+      console.log(user?.role);
+      if (!user || user?.role !== "restaurant")
+        return res
+          .status(403)
+          .send({ message: "restaurant only Actions!", role: user?.role });
+
+      next();
+    };
+    const verifyUser = async (req, res, next) => {
+      const email = req?.user?.email;
+      const user = await usersCollection.findOne({
+        email,
+      });
+      console.log(user?.role);
+      if (!user || user?.role !== "user")
+        return res
+          .status(403)
+          .send({ message: "user only Actions!", role: user?.role });
+
+      next();
+    };
+    const verifyCharity = async (req, res, next) => {
+      const email = req?.user?.email;
+      const user = await usersCollection.findOne({
+        email,
+      });
+      console.log(user?.role);
+      if (!user || user?.role !== "charity")
+        return res
+          .status(403)
+          .send({ message: "charity only Actions!", role: user?.role });
+
+      next();
+    };
+
+    app.post("/jwt", async (req, res) => {
+      const userData = req.body;
+      const token = jwt.sign(userData, process.env.JWT_ACCESS_SECRET, {
+        expiresIn: "365d",
+      });
+      res
+        .cookie("token", token, {
+          httpOnly: true,
+          secure: false,
+          sameSite: "strict",
+        })
+        .send({ success: true });
+    });
+    app.get("/logout", async (req, res) => {
+      try {
+        res
+          .clearCookie("token", {
+            maxAge: 0,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
+          })
+          .send({ success: true });
+      } catch (err) {
+        res.status(500).send(err);
+      }
+    });
     //users
     app.post("/users", async (req, res) => {
       const email = req.body.email;
@@ -44,7 +147,7 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/users", async (req, res) => {
+    app.get("/users", verifyToken, async (req, res) => {
       const { email } = req.query;
       const filter = {};
       if (email) {
@@ -61,11 +164,11 @@ async function run() {
       res.send({ role: result?.role });
     });
     // Change User Role - PATCH /users/role/:id
-    app.patch("/users/role", async (req, res) => {
+    app.patch("/users/role", verifyToken, verifyAdmin, async (req, res) => {
       const email = req.query.email;
       const { role } = req.body;
 
-      const allowedRoles = ["Admin", "Restaurant", "Charity"];
+      const allowedRoles = ["admin", "restaurant", "charity"];
 
       if (!email) {
         return res
@@ -94,7 +197,7 @@ async function run() {
       }
     });
 
-    app.delete("/users/:id", async (req, res) => {
+    app.delete("/users/:id", verifyToken, verifyAdmin, async (req, res) => {
       try {
         const id = req.params.id;
         const query = { _id: new ObjectId(id) };
@@ -113,7 +216,7 @@ async function run() {
     });
 
     //donations
-    app.post("/donations", async (req, res) => {
+    app.post("/donations", verifyToken,verifyRestaurant, async (req, res) => {
       const donation = req.body;
       const result = await donationCollection.insertOne(donation);
       res.send(result);
@@ -148,14 +251,14 @@ async function run() {
       }
     });
 
-    app.delete("/donations/:id", async (req, res) => {
+    app.delete("/donations/:id", verifyToken,verifyRestaurant, async (req, res) => {
       const id = req.params.id;
       const query = { _id: new ObjectId(id) };
 
       const result = await donationCollection.deleteOne(query);
       res.send(result);
     });
-    app.get("/donations/:id", async (req, res) => {
+    app.get("/donations/:id", verifyToken, async (req, res) => {
       const { id } = req.params;
       try {
         const donation = await donationCollection.findOne({
@@ -172,7 +275,7 @@ async function run() {
       }
     });
 
-    app.put("/donations/:id", async (req, res) => {
+    app.put("/donations/:id", verifyToken,verifyRestaurant, async (req, res) => {
       const { id } = req.params;
       const updatedDonation = req.body;
 
@@ -183,60 +286,96 @@ async function run() {
       const result = await donationCollection.updateOne(filter, updatedDoc);
       res.send(result);
     });
-    app.patch("/donations/status/:id", async (req, res) => {
-      const donationId = req.params.id;
-      const { status } = req.body;
+    app.patch(
+      "/donations/status/:id",
+      verifyToken,
+      async (req, res) => {
+        const donationId = req.params.id;
+        const { status } = req.body;
 
-      const allowedStatuses = [
-        "Verified",
-        "Rejected",
-        "Requested",
-        "Picked Up",
-      ];
-      if (!allowedStatuses.includes(status)) {
-        return res.status(400).json({ message: "Invalid status" });
-      }
-
-      const filter = { _id: new ObjectId(donationId) };
-      const updateDoc = { $set: { status } };
-
-      const result = await donationCollection.updateOne(filter, updateDoc);
-
-      if (result.matchedCount === 0) {
-        return res.status(404).json({ message: "Donation not found" });
-      }
-      if (status === "Picked Up") {
-        const updateRequest = await donationRequestCollection.updateMany(
-          { donationId, status: "Accepted" },
-          { $set: { status: "Picked Up" } }
-        );
-      }
-
-      res.json({ message: `Donation status updated to ${status}` });
-    });
-
-    app.patch("/donations/feature/:id", async (req, res) => {
-      const donationId = req.params.id;
-      const { featured } = req.body;
-
-      try {
-        const result = await donationCollection.updateOne(
-          { _id: new ObjectId(donationId) },
-          { $set: { featured } }
-        );
-
-        if (result.matchedCount === 0) {
-          return res.status(404).send({ message: "Donation not found" });
+        const allowedStatuses = [
+          "Verified",
+          "Rejected",
+          "Requested",
+          "Picked Up",
+        ];
+        if (!allowedStatuses.includes(status)) {
+          return res.status(400).json({ message: "Invalid status" });
         }
 
-        res.send({ message: "Donation featured successfully" });
-      } catch (error) {
-        res.status(500).send({ message: "Error featuring donation" });
+        const filter = { _id: new ObjectId(donationId) };
+        const updateDoc = { $set: { status } };
+
+        const result = await donationCollection.updateOne(filter, updateDoc);
+
+        if (result.matchedCount === 0) {
+          return res.status(404).json({ message: "Donation not found" });
+        }
+        if (status === "Picked Up") {
+          const updateRequest = await donationRequestCollection.updateMany(
+            { donationId, status: "Accepted" },
+            { $set: { status: "Picked Up" } }
+          );
+        }
+
+        res.json({ message: `Donation status updated to ${status}` });
+      }
+    );
+
+    app.patch(
+      "/donations/feature/:id",
+      verifyToken,
+      verifyAdmin,
+      async (req, res) => {
+        const donationId = req.params.id;
+        const { featured } = req.body;
+
+        try {
+          const result = await donationCollection.updateOne(
+            { _id: new ObjectId(donationId) },
+            { $set: { featured } }
+          );
+
+          if (result.matchedCount === 0) {
+            return res.status(404).send({ message: "Donation not found" });
+          }
+
+          res.send({ message: "Donation featured successfully" });
+        } catch (error) {
+          res.status(500).send({ message: "Error featuring donation" });
+        }
+      }
+    );
+    app.get("/donations/search", verifyToken, async (req, res) => {
+      const { status, city } = req.query;
+
+      const filter = {};
+
+      // Handle statuses (can be one or multiple)
+      if (status) {
+        if (Array.isArray(status)) {
+          filter.status = { $in: status };
+        } else {
+          filter.status = status;
+        }
+      }
+
+      // City search with case-insensitive regex
+      if (city) {
+        filter.location = { $regex: city, $options: "i" };
+      }
+
+      try {
+        const donations = await donationCollection.find(filter).toArray();
+        res.send(donations);
+      } catch (err) {
+        console.error("Search Error:", err);
+        res.status(500).send({ message: "Error searching donations" });
       }
     });
 
     //role reuqest
-    app.post("/roleRequests", async (req, res) => {
+    app.post("/roleRequests", verifyToken,verifyUser, async (req, res) => {
       try {
         const roleRequest = req.body;
         roleRequest.status = "Pending";
@@ -248,7 +387,7 @@ async function run() {
         res.status(500).send({ message: "Failed to create role request" });
       }
     });
-    app.get("/roleRequests", async (req, res) => {
+    app.get("/roleRequests", verifyToken, async (req, res) => {
       const { email } = req.query;
       const filter = {};
       if (email) {
@@ -257,7 +396,7 @@ async function run() {
       const result = await roleRequestCollection.find(filter).toArray();
       res.send(result);
     });
-    app.patch("/roleRequests/:id", async (req, res) => {
+    app.patch("/roleRequests/:id", verifyToken,verifyAdmin, async (req, res) => {
       const { id } = req.params;
       const { status } = req.body;
 
@@ -283,7 +422,7 @@ async function run() {
     });
 
     //payment
-    app.post("/create-payment-intent", async (req, res) => {
+    app.post("/create-payment-intent", verifyToken,verifyUser, async (req, res) => {
       const { amount, roleRequestId } = req.body;
 
       if (!amount) {
@@ -303,7 +442,7 @@ async function run() {
         res.status(500).send({ message: "Failed to create payment intent" });
       }
     });
-    app.post("/payments", async (req, res) => {
+    app.post("/payments", verifyToken,verifyUser, async (req, res) => {
       try {
         const payment = req.body;
         payment.createdAt = new Date();
@@ -315,7 +454,7 @@ async function run() {
         res.status(500).send({ message: "Failed to save payment" });
       }
     });
-    app.get("/payments", async (req, res) => {
+    app.get("/payments", verifyToken, async (req, res) => {
       try {
         const { email, roleRequestId } = req.query;
         const filter = {};
@@ -331,7 +470,7 @@ async function run() {
       }
     });
     //favorites
-    app.post("/favorites", async (req, res) => {
+    app.post("/favorites", verifyToken, async (req, res) => {
       const favoriteData = req.body;
       const { userEmail, donationId } = favoriteData;
 
@@ -347,7 +486,7 @@ async function run() {
       const result = await favoriteCollection.insertOne(favoriteData);
       res.send(result);
     });
-    app.get("/favorites", async (req, res) => {
+    app.get("/favorites", verifyToken, async (req, res) => {
       const email = req.query.email;
       const filter = {};
       if (email) {
@@ -357,7 +496,7 @@ async function run() {
       const result = await favoriteCollection.find(filter).toArray();
       res.send(result);
     });
-    app.delete("/favorites/:id", async (req, res) => {
+    app.delete("/favorites/:id", verifyToken,verifyUser, async (req, res) => {
       const { id } = req.params; // Get favorite document id from URL params
 
       if (!id) {
@@ -378,7 +517,7 @@ async function run() {
       }
     });
     //reviews
-    app.post("/reviews", async (req, res) => {
+    app.post("/reviews", verifyToken, async (req, res) => {
       const review = req.body;
       review.createdAt = new Date(); // Optional timestamp
 
@@ -390,12 +529,12 @@ async function run() {
       }
     });
 
-    app.get("/reviews", async (req, res) => {
+    app.get("/reviews", verifyToken,verifyUser, async (req, res) => {
       const { email } = req.query;
       const filter = {};
 
       if (email) {
-        filter.reviewrEmail = email;
+        filter.reviewerEmail = email;
       }
 
       const result = await reviewsCollection.find(filter).toArray();
@@ -403,7 +542,7 @@ async function run() {
     });
     // Express.js example route handler:
 
-    app.get("/reviews/:donationId", async (req, res) => {
+    app.get("/reviews/:donationId", verifyToken, async (req, res) => {
       const { donationId } = req.params;
       try {
         // Assuming you have a Review model with donationId field
@@ -416,20 +555,22 @@ async function run() {
         res.status(500).json({ message: "Failed to fetch reviews" });
       }
     });
-    app.delete("/reviews/:id", async (req, res) => {
-  const { id } = req.params;
+    app.delete("/reviews/:id", verifyToken,verifyUser, async (req, res) => {
+      const { id } = req.params;
 
-  try {
-    const result = await reviewsCollection.deleteOne({ _id: new ObjectId(id) });
-    res.send(result);
-  } catch (error) {
-    console.error("Error deleting review:", error);
-    res.status(500).send({ message: "Failed to delete review" });
-  }
-});
+      try {
+        const result = await reviewsCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+        res.send(result);
+      } catch (error) {
+        console.error("Error deleting review:", error);
+        res.status(500).send({ message: "Failed to delete review" });
+      }
+    });
+
     //donation rqst
-    // POST /donation-requests
-    app.post("/donationRequests", async (req, res) => {
+    app.post("/donationRequests", verifyToken,verifyCharity, async (req, res) => {
       try {
         const donationRequest = req.body;
 
@@ -475,7 +616,7 @@ async function run() {
       }
     });
 
-    app.patch("/donationRequests/:id", async (req, res) => {
+    app.patch("/donationRequests/:id", verifyToken,verifyRestaurant, async (req, res) => {
       const id = req.params.id;
       const { status } = req.body;
 
@@ -521,28 +662,51 @@ async function run() {
         res.status(500).send({ message: "Internal Server Error" });
       }
     });
-    app.delete("/donationRequests/:id", async (req, res) => {
-      const id = req.params.id;
+    app.delete("/donationRequests/:id", verifyToken, async (req, res) => {
+  const id = req.params.id;
 
-      try {
-        const result = await donationRequestCollection.deleteOne({
-          _id: new ObjectId(id),
-        });
-
-        if (result.deletedCount === 1) {
-          res.send({ success: true, message: "Request deleted" });
-        } else {
-          res
-            .status(404)
-            .send({ success: false, message: "Request not found" });
-        }
-      } catch (error) {
-        console.error("Delete error:", error);
-        res
-          .status(500)
-          .send({ success: false, message: "Internal server error" });
-      }
+  try {
+    // Find the request to get the related donationId
+    const request = await donationRequestCollection.findOne({
+      _id: new ObjectId(id),
     });
+
+    if (!request) {
+      return res.status(404).send({ success: false, message: "Request not found" });
+    }
+
+    const donationId = request.donationId;
+
+    // Delete the request
+    const result = await donationRequestCollection.deleteOne({
+      _id: new ObjectId(id),
+    });
+
+    if (result.deletedCount !== 1) {
+      return res.status(404).send({ success: false, message: "Failed to delete request" });
+    }
+
+    // Check if there are other pending/accepted requests for this donation
+    const activeRequests = await donationRequestCollection.countDocuments({
+      donationId,
+      status: { $in: ["Pending", "Accepted"] },
+    });
+
+    if (activeRequests === 0) {
+      // Update the donation status back to "verified"
+      await donationCollection.updateOne(
+        { _id: new ObjectId(donationId) },
+        { $set: { status: "Verified" } }
+      );
+    }
+
+    res.send({ success: true, message: "Request cancelled successfully" });
+  } catch (error) {
+    console.error("Delete error:", error);
+    res.status(500).send({ success: false, message: "Internal server error" });
+  }
+});
+
 
     //ping
     await client.db("admin").command({ ping: 1 });
