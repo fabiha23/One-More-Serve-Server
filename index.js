@@ -114,8 +114,8 @@ async function run() {
       res
         .cookie("token", token, {
           httpOnly: true,
-          secure: false,
-          sameSite: "strict",
+          secure: process.env.NODE_ENV === "production",
+          sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
         })
         .send({ success: true });
     });
@@ -216,7 +216,7 @@ async function run() {
     });
 
     //donations
-    app.post("/donations", verifyToken,verifyRestaurant, async (req, res) => {
+    app.post("/donations", verifyToken, verifyRestaurant, async (req, res) => {
       const donation = req.body;
       const result = await donationCollection.insertOne(donation);
       res.send(result);
@@ -235,10 +235,10 @@ async function run() {
 
       if (status) {
         if (Array.isArray(status)) {
-          // ?status=Verified&status=Requested
+          // ?status=verified&status=requested
           filter.status = { $in: status };
         } else {
-          // ?status=Verified
+          // ?status=verified
           filter.status = status;
         }
       }
@@ -251,13 +251,18 @@ async function run() {
       }
     });
 
-    app.delete("/donations/:id", verifyToken,verifyRestaurant, async (req, res) => {
-      const id = req.params.id;
-      const query = { _id: new ObjectId(id) };
+    app.delete(
+      "/donations/:id",
+      verifyToken,
+      verifyRestaurant,
+      async (req, res) => {
+        const id = req.params.id;
+        const query = { _id: new ObjectId(id) };
 
-      const result = await donationCollection.deleteOne(query);
-      res.send(result);
-    });
+        const result = await donationCollection.deleteOne(query);
+        res.send(result);
+      }
+    );
     app.get("/donations/:id", verifyToken, async (req, res) => {
       const { id } = req.params;
       try {
@@ -275,52 +280,53 @@ async function run() {
       }
     });
 
-    app.put("/donations/:id", verifyToken,verifyRestaurant, async (req, res) => {
-      const { id } = req.params;
-      const updatedDonation = req.body;
-
-      const filter = { _id: new ObjectId(id) };
-      const updatedDoc = {
-        $set: updatedDonation,
-      };
-      const result = await donationCollection.updateOne(filter, updatedDoc);
-      res.send(result);
-    });
-    app.patch(
-      "/donations/status/:id",
+    app.put(
+      "/donations/:id",
       verifyToken,
+      verifyRestaurant,
       async (req, res) => {
-        const donationId = req.params.id;
-        const { status } = req.body;
+        const { id } = req.params;
+        const updatedDonation = req.body;
 
-        const allowedStatuses = [
-          "Verified",
-          "Rejected",
-          "Requested",
-          "Picked Up",
-        ];
-        if (!allowedStatuses.includes(status)) {
-          return res.status(400).json({ message: "Invalid status" });
-        }
-
-        const filter = { _id: new ObjectId(donationId) };
-        const updateDoc = { $set: { status } };
-
-        const result = await donationCollection.updateOne(filter, updateDoc);
-
-        if (result.matchedCount === 0) {
-          return res.status(404).json({ message: "Donation not found" });
-        }
-        if (status === "Picked Up") {
-          const updateRequest = await donationRequestCollection.updateMany(
-            { donationId, status: "Accepted" },
-            { $set: { status: "Picked Up" } }
-          );
-        }
-
-        res.json({ message: `Donation status updated to ${status}` });
+        const filter = { _id: new ObjectId(id) };
+        const updatedDoc = {
+          $set: updatedDonation,
+        };
+        const result = await donationCollection.updateOne(filter, updatedDoc);
+        res.send(result);
       }
     );
+    app.patch("/donations/status/:id", verifyToken, async (req, res) => {
+      const donationId = req.params.id;
+      const { status } = req.body;
+
+      const allowedStatuses = [
+        "verified",
+        "rejected",
+        "requested",
+        "picked up",
+      ];
+      if (!allowedStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid status" });
+      }
+
+      const filter = { _id: new ObjectId(donationId) };
+      const updateDoc = { $set: { status } };
+
+      const result = await donationCollection.updateOne(filter, updateDoc);
+
+      if (result.matchedCount === 0) {
+        return res.status(404).json({ message: "Donation not found" });
+      }
+      if (status === "picked up") {
+        const updateRequest = await donationRequestCollection.updateMany(
+          { donationId, status: "accepted" },
+          { $set: { status: "picked up" } }
+        );
+      }
+
+      res.json({ message: `Donation status updated to ${status}` });
+    });
 
     app.patch(
       "/donations/feature/:id",
@@ -375,10 +381,10 @@ async function run() {
     });
 
     //role reuqest
-    app.post("/roleRequests", verifyToken,verifyUser, async (req, res) => {
+    app.post("/roleRequests", verifyToken, verifyUser, async (req, res) => {
       try {
         const roleRequest = req.body;
-        roleRequest.status = "Pending";
+        roleRequest.status = "pending";
         roleRequest.createdAt = new Date();
 
         const result = await roleRequestCollection.insertOne(roleRequest);
@@ -396,53 +402,66 @@ async function run() {
       const result = await roleRequestCollection.find(filter).toArray();
       res.send(result);
     });
-    app.patch("/roleRequests/:id", verifyToken,verifyAdmin, async (req, res) => {
-      const { id } = req.params;
-      const { status } = req.body;
+    app.patch(
+      "/roleRequests/:id",
+      verifyToken,
+      verifyAdmin,
+      async (req, res) => {
+        const { id } = req.params;
+        const { status } = req.body;
 
-      const allowedStatuses = ["Pending", "Approved", "Rejected"];
-      if (!allowedStatuses.includes(status)) {
-        return res.status(400).send({ message: "Invalid status value" });
-      }
-
-      try {
-        const filter = { _id: new ObjectId(id) };
-        const updateDoc = { $set: { status } };
-        const result = await roleRequestCollection.updateOne(filter, updateDoc);
-
-        if (result.matchedCount === 0) {
-          return res.status(404).send({ message: "Role request not found" });
+        const allowedStatuses = ["pending", "approved", "rejected"];
+        if (!allowedStatuses.includes(status)) {
+          return res.status(400).send({ message: "Invalid status value" });
         }
 
-        res.send({ message: "Role request updated successfully" });
-      } catch (error) {
-        console.error("Error updating role request:", error);
-        res.status(500).send({ message: "Failed to update role request" });
+        try {
+          const filter = { _id: new ObjectId(id) };
+          const updateDoc = { $set: { status } };
+          const result = await roleRequestCollection.updateOne(
+            filter,
+            updateDoc
+          );
+
+          if (result.matchedCount === 0) {
+            return res.status(404).send({ message: "Role request not found" });
+          }
+
+          res.send({ message: "Role request updated successfully" });
+        } catch (error) {
+          console.error("Error updating role request:", error);
+          res.status(500).send({ message: "Failed to update role request" });
+        }
       }
-    });
+    );
 
     //payment
-    app.post("/create-payment-intent", verifyToken,verifyUser, async (req, res) => {
-      const { amount, roleRequestId } = req.body;
+    app.post(
+      "/create-payment-intent",
+      verifyToken,
+      verifyUser,
+      async (req, res) => {
+        const { amount, roleRequestId } = req.body;
 
-      if (!amount) {
-        return res.status(400).send({ message: "Amount is required" });
+        if (!amount) {
+          return res.status(400).send({ message: "Amount is required" });
+        }
+
+        try {
+          const paymentIntent = await stripe.paymentIntents.create({
+            amount, // in cents
+            currency: "usd",
+            metadata: { roleRequestId: roleRequestId || "none" },
+          });
+
+          res.send({ clientSecret: paymentIntent.client_secret });
+        } catch (error) {
+          console.error("Error creating payment intent:", error);
+          res.status(500).send({ message: "Failed to create payment intent" });
+        }
       }
-
-      try {
-        const paymentIntent = await stripe.paymentIntents.create({
-          amount, // in cents
-          currency: "usd",
-          metadata: { roleRequestId: roleRequestId || "none" },
-        });
-
-        res.send({ clientSecret: paymentIntent.client_secret });
-      } catch (error) {
-        console.error("Error creating payment intent:", error);
-        res.status(500).send({ message: "Failed to create payment intent" });
-      }
-    });
-    app.post("/payments", verifyToken,verifyUser, async (req, res) => {
+    );
+    app.post("/payments", verifyToken, verifyUser, async (req, res) => {
       try {
         const payment = req.body;
         payment.createdAt = new Date();
@@ -496,7 +515,7 @@ async function run() {
       const result = await favoriteCollection.find(filter).toArray();
       res.send(result);
     });
-    app.delete("/favorites/:id", verifyToken,verifyUser, async (req, res) => {
+    app.delete("/favorites/:id", verifyToken, verifyUser, async (req, res) => {
       const { id } = req.params; // Get favorite document id from URL params
 
       if (!id) {
@@ -529,7 +548,7 @@ async function run() {
       }
     });
 
-    app.get("/reviews", verifyToken,verifyUser, async (req, res) => {
+    app.get("/reviews", verifyToken, verifyUser, async (req, res) => {
       const { email } = req.query;
       const filter = {};
 
@@ -555,7 +574,7 @@ async function run() {
         res.status(500).json({ message: "Failed to fetch reviews" });
       }
     });
-    app.delete("/reviews/:id", verifyToken,verifyUser, async (req, res) => {
+    app.delete("/reviews/:id", verifyToken, verifyUser, async (req, res) => {
       const { id } = req.params;
 
       try {
@@ -570,23 +589,30 @@ async function run() {
     });
 
     //donation rqst
-    app.post("/donationRequests", verifyToken,verifyCharity, async (req, res) => {
-      try {
-        const donationRequest = req.body;
+    app.post(
+      "/donationRequests",
+      verifyToken,
+      verifyCharity,
+      async (req, res) => {
+        try {
+          const donationRequest = req.body;
 
-        // Add default status
-        donationRequest.status = "Pending";
-        donationRequest.createdAt = new Date();
+          // Add default status
+          donationRequest.status = "pending";
+          donationRequest.createdAt = new Date();
 
-        const result = await donationRequestCollection.insertOne(
-          donationRequest
-        );
-        res.status(201).send(result);
-      } catch (error) {
-        console.error("Error creating donation request:", error);
-        res.status(500).send({ message: "Failed to create donation request" });
+          const result = await donationRequestCollection.insertOne(
+            donationRequest
+          );
+          res.status(201).send(result);
+        } catch (error) {
+          console.error("Error creating donation request:", error);
+          res
+            .status(500)
+            .send({ message: "Failed to create donation request" });
+        }
       }
-    });
+    );
     app.get("/donationRequests", async (req, res) => {
       const { donationId, charityEmail, status } = req.query;
       const filter = {};
@@ -596,7 +622,7 @@ async function run() {
 
       if (status) {
         if (Array.isArray(status)) {
-          // Multiple status values: ?status=Accepted&status=Picked%20Up
+          // Multiple status values: ?status=accepted&status=Picked%20Up
           filter.status = { $in: status };
         } else {
           // Single status value
@@ -616,97 +642,107 @@ async function run() {
       }
     });
 
-    app.patch("/donationRequests/:id", verifyToken,verifyRestaurant, async (req, res) => {
+    app.patch(
+      "/donationRequests/:id",
+      verifyToken,
+      verifyRestaurant,
+      async (req, res) => {
+        const id = req.params.id;
+        const { status } = req.body;
+
+        try {
+          // Step 1: Find the request to get the donationId
+          const request = await donationRequestCollection.findOne({
+            _id: new ObjectId(id),
+          });
+
+          if (!request) {
+            return res.status(404).send({ message: "Request not found" });
+          }
+
+          const donationId = request.donationId;
+
+          // Step 2: Update the selected request's status
+          const updateCurrent = await donationRequestCollection.updateOne(
+            { _id: new ObjectId(id) },
+            { $set: { status } }
+          );
+
+          // Step 3: If accepted, reject all other requests for the same donation
+          let updateOthers = { modifiedCount: 0 };
+          if (status === "accepted") {
+            updateOthers = await donationRequestCollection.updateMany(
+              {
+                donationId: donationId,
+                _id: { $ne: new ObjectId(id) }, // not the current request
+              },
+              {
+                $set: { status: "rejected" },
+              }
+            );
+          }
+
+          res.send({
+            message: "Request updated",
+            updated: updateCurrent.modifiedCount,
+            rejectedOthers: updateOthers.modifiedCount,
+          });
+        } catch (error) {
+          console.error("Error updating request:", error);
+          res.status(500).send({ message: "Internal Server Error" });
+        }
+      }
+    );
+    app.delete("/donationRequests/:id", verifyToken, async (req, res) => {
       const id = req.params.id;
-      const { status } = req.body;
 
       try {
-        // Step 1: Find the request to get the donationId
+        // Find the request to get the related donationId
         const request = await donationRequestCollection.findOne({
           _id: new ObjectId(id),
         });
 
         if (!request) {
-          return res.status(404).send({ message: "Request not found" });
+          return res
+            .status(404)
+            .send({ success: false, message: "Request not found" });
         }
 
         const donationId = request.donationId;
 
-        // Step 2: Update the selected request's status
-        const updateCurrent = await donationRequestCollection.updateOne(
-          { _id: new ObjectId(id) },
-          { $set: { status } }
-        );
+        // Delete the request
+        const result = await donationRequestCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
 
-        // Step 3: If accepted, reject all other requests for the same donation
-        let updateOthers = { modifiedCount: 0 };
-        if (status === "Accepted") {
-          updateOthers = await donationRequestCollection.updateMany(
-            {
-              donationId: donationId,
-              _id: { $ne: new ObjectId(id) }, // not the current request
-            },
-            {
-              $set: { status: "Rejected" },
-            }
+        if (result.deletedCount !== 1) {
+          return res
+            .status(404)
+            .send({ success: false, message: "Failed to delete request" });
+        }
+
+        // Check if there are other pending/accepted requests for this donation
+        const activeRequests = await donationRequestCollection.countDocuments({
+          donationId,
+          status: { $in: ["pending", "accepted"] },
+        });
+
+        if (activeRequests === 0) {
+          // Update the donation status back to "verified"
+          await donationCollection.updateOne(
+            { _id: new ObjectId(donationId) },
+            { $set: { status: "verified" } }
           );
         }
 
-        res.send({
-          message: "Request updated",
-          updated: updateCurrent.modifiedCount,
-          rejectedOthers: updateOthers.modifiedCount,
-        });
+        res.send({ success: true, message: "Request cancelled successfully" });
       } catch (error) {
-        console.error("Error updating request:", error);
-        res.status(500).send({ message: "Internal Server Error" });
+        console.error("Delete error:", error);
+        res
+          .status(500)
+          .send({ success: false, message: "Internal server error" });
       }
     });
-    app.delete("/donationRequests/:id", verifyToken, async (req, res) => {
-  const id = req.params.id;
-
-  try {
-    // Find the request to get the related donationId
-    const request = await donationRequestCollection.findOne({
-      _id: new ObjectId(id),
-    });
-
-    if (!request) {
-      return res.status(404).send({ success: false, message: "Request not found" });
-    }
-
-    const donationId = request.donationId;
-
-    // Delete the request
-    const result = await donationRequestCollection.deleteOne({
-      _id: new ObjectId(id),
-    });
-
-    if (result.deletedCount !== 1) {
-      return res.status(404).send({ success: false, message: "Failed to delete request" });
-    }
-
-    // Check if there are other pending/accepted requests for this donation
-    const activeRequests = await donationRequestCollection.countDocuments({
-      donationId,
-      status: { $in: ["Pending", "Accepted"] },
-    });
-
-    if (activeRequests === 0) {
-      // Update the donation status back to "verified"
-      await donationCollection.updateOne(
-        { _id: new ObjectId(donationId) },
-        { $set: { status: "Verified" } }
-      );
-    }
-
-    res.send({ success: true, message: "Request cancelled successfully" });
-  } catch (error) {
-    console.error("Delete error:", error);
-    res.status(500).send({ success: false, message: "Internal server error" });
-  }
-});
-
 
     //ping
     await client.db("admin").command({ ping: 1 });
