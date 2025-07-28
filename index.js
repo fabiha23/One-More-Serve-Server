@@ -9,7 +9,7 @@ const port = process.env.PORT || 3000;
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 const corsOptions = {
-  origin: ["http://localhost:5173"],
+  origin: ["http://localhost:5173","https://vermillion-cannoli-7d842b.netlify.app"],
   credentials: true,
   optionSuccessStatus: 200,
 };
@@ -515,7 +515,7 @@ async function run() {
       const result = await favoriteCollection.find(filter).toArray();
       res.send(result);
     });
-    app.delete("/favorites/:id", verifyToken, verifyUser, async (req, res) => {
+    app.delete("/favorites/:id", verifyToken, async (req, res) => {
       const { id } = req.params; // Get favorite document id from URL params
 
       if (!id) {
@@ -745,10 +745,10 @@ async function run() {
     });
 
     //ping
-    await client.db("admin").command({ ping: 1 });
-    console.log(
-      "Pinged your deployment. You successfully connected to MongoDB!"
-    );
+    // await client.db("admin").command({ ping: 1 });
+    // console.log(
+    //   "Pinged your deployment. You successfully connected to MongoDB!"
+    // );
   } finally {
   }
 }
