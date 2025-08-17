@@ -19,7 +19,6 @@ app.use(cookieParser());
 
 const verifyToken = async (req, res, next) => {
   const token = req.cookies?.token;
-  console.log("22", token);
 
   if (!token) {
     return res.status(401).send({ message: "unauthorized access" });
@@ -222,34 +221,50 @@ async function run() {
       res.send(result);
     });
     app.get("/donations", async (req, res) => {
-      const { restaurantEmail, status, featured } = req.query;
-      const filter = {};
+  const { restaurantEmail, status, featured, page, limit } = req.query;
+  const filter = {};
 
-      if (restaurantEmail) {
-        filter.restaurantEmail = restaurantEmail;
-      }
-      if (featured === "true") {
-        // note: query params are strings
-        filter.featured = true;
-      }
+  if (restaurantEmail) {
+    filter.restaurantEmail = restaurantEmail;
+  }
+  if (featured === "true") {
+    filter.featured = true;
+  }
+  if (status) {
+    if (Array.isArray(status)) {
+      filter.status = { $in: status };
+    } else {
+      filter.status = status;
+    }
+  }
 
-      if (status) {
-        if (Array.isArray(status)) {
-          // ?status=verified&status=requested
-          filter.status = { $in: status };
-        } else {
-          // ?status=verified
-          filter.status = status;
-        }
-      }
+  try {
+    const pageNum = parseInt(page) || 1;
+    const limitNum = parseInt(limit) || 0; // if limit not given, return all
+    const skip = (pageNum - 1) * limitNum;
 
-      try {
-        const result = await donationCollection.find(filter).toArray();
-        res.send(result);
-      } catch (error) {
-        res.status(500).send({ message: "Error fetching donations" });
-      }
+    const cursor = donationCollection.find(filter);
+
+    let donations;
+    if (limitNum > 0) {
+      donations = await cursor.skip(skip).limit(limitNum).toArray();
+    } else {
+      donations = await cursor.toArray(); // fallback: return all
+    }
+
+    const totalCount = await donationCollection.countDocuments(filter);
+
+    res.send({
+      totalCount,
+      currentPage: pageNum,
+      totalPages: limitNum > 0 ? Math.ceil(totalCount / limitNum) : 1,
+      donations,
     });
+  } catch (error) {
+    res.status(500).send({ message: "Error fetching donations" });
+  }
+});
+
 
     app.delete(
       "/donations/:id",
@@ -352,11 +367,9 @@ async function run() {
         }
       }
     );
-    app.get("/donations/search", verifyToken, async (req, res) => {
+    app.get("/search-by-status", async (req, res) => {
       const { status, city } = req.query;
-
       const filter = {};
-
       // Handle statuses (can be one or multiple)
       if (status) {
         if (Array.isArray(status)) {
@@ -365,15 +378,14 @@ async function run() {
           filter.status = status;
         }
       }
-
       // City search with case-insensitive regex
       if (city) {
         filter.location = { $regex: city, $options: "i" };
       }
-
+      console.log("filter",filter);
       try {
-        const donations = await donationCollection.find(filter).toArray();
-        res.send(donations);
+        const result = await donationCollection.find(filter).toArray();
+        res.send(result);
       } catch (err) {
         console.error("Search Error:", err);
         res.status(500).send({ message: "Error searching donations" });
