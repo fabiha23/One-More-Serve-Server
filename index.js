@@ -9,7 +9,11 @@ const port = process.env.PORT || 3000;
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 const corsOptions = {
-  origin: ["http://localhost:5173","https://vermillion-cannoli-7d842b.netlify.app"],
+  origin: [
+    "http://localhost:5173",
+    "https://vermillion-cannoli-7d842b.netlify.app",
+    "https://onemoreserve.netlify.app/"
+  ],
   credentials: true,
   optionSuccessStatus: 200,
 };
@@ -57,7 +61,7 @@ async function run() {
       const user = await usersCollection.findOne({
         email,
       });
-      console.log(user?.role);
+      // console.log(user?.role);
       if (!user || user?.role !== "admin")
         return res
           .status(403)
@@ -70,7 +74,7 @@ async function run() {
       const user = await usersCollection.findOne({
         email,
       });
-      console.log(user?.role);
+      // console.log(user?.role);
       if (!user || user?.role !== "restaurant")
         return res
           .status(403)
@@ -83,7 +87,7 @@ async function run() {
       const user = await usersCollection.findOne({
         email,
       });
-      console.log(user?.role);
+      // console.log(user?.role);
       if (!user || user?.role !== "user")
         return res
           .status(403)
@@ -191,7 +195,7 @@ async function run() {
 
         res.send({ message: "Role updated successfully" });
       } catch (error) {
-        console.error("Error updating role:", error);
+        // console.error("Error updating role:", error);
         res.status(500).send({ message: "Error updating role" });
       }
     });
@@ -209,7 +213,7 @@ async function run() {
           res.status(404).send({ message: "User not found" });
         }
       } catch (error) {
-        console.error("Error deleting user:", error);
+        // console.error("Error deleting user:", error);
         res.status(500).send({ message: "Failed to delete user" });
       }
     });
@@ -221,50 +225,49 @@ async function run() {
       res.send(result);
     });
     app.get("/donations", async (req, res) => {
-  const { restaurantEmail, status, featured, page, limit } = req.query;
-  const filter = {};
+      const { restaurantEmail, status, featured, page, limit } = req.query;
+      const filter = {};
 
-  if (restaurantEmail) {
-    filter.restaurantEmail = restaurantEmail;
-  }
-  if (featured === "true") {
-    filter.featured = true;
-  }
-  if (status) {
-    if (Array.isArray(status)) {
-      filter.status = { $in: status };
-    } else {
-      filter.status = status;
-    }
-  }
+      if (restaurantEmail) {
+        filter.restaurantEmail = restaurantEmail;
+      }
+      if (featured === "true") {
+        filter.featured = true;
+      }
+      if (status) {
+        if (Array.isArray(status)) {
+          filter.status = { $in: status };
+        } else {
+          filter.status = status;
+        }
+      }
 
-  try {
-    const pageNum = parseInt(page) || 1;
-    const limitNum = parseInt(limit) || 0; // if limit not given, return all
-    const skip = (pageNum - 1) * limitNum;
+      try {
+        const pageNum = parseInt(page) || 1;
+        const limitNum = parseInt(limit) || 0; // if limit not given, return all
+        const skip = (pageNum - 1) * limitNum;
 
-    const cursor = donationCollection.find(filter);
+        const cursor = donationCollection.find(filter);
 
-    let donations;
-    if (limitNum > 0) {
-      donations = await cursor.skip(skip).limit(limitNum).toArray();
-    } else {
-      donations = await cursor.toArray(); // fallback: return all
-    }
+        let donations;
+        if (limitNum > 0) {
+          donations = await cursor.skip(skip).limit(limitNum).toArray();
+        } else {
+          donations = await cursor.toArray(); // fallback: return all
+        }
 
-    const totalCount = await donationCollection.countDocuments(filter);
+        const totalCount = await donationCollection.countDocuments(filter);
 
-    res.send({
-      totalCount,
-      currentPage: pageNum,
-      totalPages: limitNum > 0 ? Math.ceil(totalCount / limitNum) : 1,
-      donations,
+        res.send({
+          totalCount,
+          currentPage: pageNum,
+          totalPages: limitNum > 0 ? Math.ceil(totalCount / limitNum) : 1,
+          donations,
+        });
+      } catch (error) {
+        res.status(500).send({ message: "Error fetching donations" });
+      }
     });
-  } catch (error) {
-    res.status(500).send({ message: "Error fetching donations" });
-  }
-});
-
 
     app.delete(
       "/donations/:id",
@@ -278,7 +281,7 @@ async function run() {
         res.send(result);
       }
     );
-    app.get("/donations/:id", verifyToken, async (req, res) => {
+    app.get("/donations/:id", async (req, res) => {
       const { id } = req.params;
       try {
         const donation = await donationCollection.findOne({
@@ -382,12 +385,12 @@ async function run() {
       if (city) {
         filter.location = { $regex: city, $options: "i" };
       }
-      console.log("filter",filter);
+      // console.log("filter", filter);
       try {
         const result = await donationCollection.find(filter).toArray();
         res.send(result);
       } catch (err) {
-        console.error("Search Error:", err);
+        // console.error("Search Error:", err);
         res.status(500).send({ message: "Error searching donations" });
       }
     });
@@ -441,7 +444,7 @@ async function run() {
 
           res.send({ message: "Role request updated successfully" });
         } catch (error) {
-          console.error("Error updating role request:", error);
+          // console.error("Error updating role request:", error);
           res.status(500).send({ message: "Failed to update role request" });
         }
       }
@@ -468,7 +471,7 @@ async function run() {
 
           res.send({ clientSecret: paymentIntent.client_secret });
         } catch (error) {
-          console.error("Error creating payment intent:", error);
+          // console.error("Error creating payment intent:", error);
           res.status(500).send({ message: "Failed to create payment intent" });
         }
       }
@@ -481,7 +484,7 @@ async function run() {
         const result = await paymentCollection.insertOne(payment);
         res.status(201).send({ insertedId: result.insertedId });
       } catch (error) {
-        console.error("Error saving payment:", error);
+        // console.error("Error saving payment:", error);
         res.status(500).send({ message: "Failed to save payment" });
       }
     });
@@ -496,7 +499,7 @@ async function run() {
         const payments = await paymentCollection.find(filter).toArray();
         res.send(payments);
       } catch (error) {
-        console.error("Error fetching payments:", error);
+        // console.error("Error fetching payments:", error);
         res.status(500).send({ message: "Failed to fetch payments" });
       }
     });
@@ -595,7 +598,7 @@ async function run() {
         });
         res.send(result);
       } catch (error) {
-        console.error("Error deleting review:", error);
+        // console.error("Error deleting review:", error);
         res.status(500).send({ message: "Failed to delete review" });
       }
     });
@@ -618,7 +621,7 @@ async function run() {
           );
           res.status(201).send(result);
         } catch (error) {
-          console.error("Error creating donation request:", error);
+          // console.error("Error creating donation request:", error);
           res
             .status(500)
             .send({ message: "Failed to create donation request" });
@@ -649,7 +652,7 @@ async function run() {
           .toArray();
         res.send(donationRequests);
       } catch (error) {
-        console.error("Error fetching donation requests:", error);
+        // console.error("Error fetching donation requests:", error);
         res.status(500).json({ message: "Internal server error" });
       }
     });
@@ -749,7 +752,7 @@ async function run() {
 
         res.send({ success: true, message: "Request cancelled successfully" });
       } catch (error) {
-        console.error("Delete error:", error);
+        // console.error("Delete error:", error);
         res
           .status(500)
           .send({ success: false, message: "Internal server error" });
