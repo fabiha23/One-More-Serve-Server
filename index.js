@@ -2,6 +2,9 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const app = express();
+const http = require("http");
+const { Server } = require("socket.io");
+const server = http.createServer(app);
 const jwt = require("jsonwebtoken");
 const stripe = require("stripe")(process.env.STRIPE_SK_KEY);
 const cookieParser = require("cookie-parser");
@@ -12,11 +15,48 @@ const corsOptions = {
   origin: [
     "http://localhost:5173",
     "https://vermillion-cannoli-7d842b.netlify.app",
-    "https://onemoreserve.netlify.app/"
+    "https://onemoreserve.netlify.app"
   ],
   credentials: true,
   optionSuccessStatus: 200,
 };
+const io = new Server(server, {
+  cors: {
+    origin: [
+      "http://localhost:5173",
+      "https://vermillion-cannoli-7d842b.netlify.app",
+      "https://onemoreserve.netlify.app",
+    ],
+    credentials: true,
+  },
+});
+
+io.on("connection", (socket) => {
+  console.log("User connected:", socket.id);
+
+  // Join a room
+  socket.on("joinRoom", ({ roomId }) => {
+    socket.join(roomId);
+    console.log(`Socket ${socket.id} joined room ${roomId}`);
+
+    // Show all sockets in the room
+    io.in(roomId).fetchSockets().then(sockets => {
+      console.log(`Current sockets in room ${roomId}:`, sockets.map(s => s.id));
+    });
+  });
+
+  // Handle sending messages
+  socket.on("sendMessage", ({ roomId, message, from }) => {
+    console.log("Message sent:", { roomId, message, from });
+    io.to(roomId).emit("receiveMessage", { message, from });
+  });
+
+  socket.on("disconnect", () => {
+    console.log("User disconnected:", socket.id);
+  });
+});
+
+
 app.use(cors(corsOptions));
 app.use(express.json());
 app.use(cookieParser());
@@ -773,6 +813,6 @@ app.get("/", (req, res) => {
   res.send("onemoreserve starting");
 });
 
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`onemoreserve listening on port ${port}`);
 });
